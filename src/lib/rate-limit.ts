@@ -22,7 +22,6 @@ function pruneBuckets(now: number): void {
     }
   }
 
-  // Enforce a hard memory cap for low-RAM free-tier containers.
   while (buckets.size >= MAX_BUCKETS) {
     const oldestKey = buckets.keys().next().value
 

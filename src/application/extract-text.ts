@@ -801,11 +801,6 @@ function cleanNulCharacters(
   return { pages: cleanedPages, nulCharactersRemoved }
 }
 
-/**
- * Extrae texto por página usando PDF.js (`unpdf`) para soportar CMaps,
- * fuentes CID y flujos comprimidos modernos, con respaldo al parser ligero
- * para PDFs sintéticos mínimos.
- */
 export async function extractPdfText(pdfBytes: Buffer): Promise<ExtractedText> {
   try {
     const pdf = await getDocumentProxy(new Uint8Array(pdfBytes))
@@ -838,7 +833,7 @@ export async function extractPdfText(pdfBytes: Buffer): Promise<ExtractedText> {
     if (error instanceof PageLimitExceededError) {
       throw error
     }
-    // Fallback to the lightweight parser for minimal synthetic PDFs or malformed streams.
+
   }
 
   return extractText(pdfBytes)

@@ -212,7 +212,7 @@ export function RagItWorkspace(): JSX.Element {
         }
       }
     } catch {
-      // Ignore storage access or malformed JSON errors.
+
     }
   }, [])
 
@@ -232,7 +232,7 @@ export function RagItWorkspace(): JSX.Element {
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, state.theme)
     } catch {
-      // Ignore storage quota or privacy mode errors.
+
     }
   }, [state.theme])
 
@@ -243,7 +243,7 @@ export function RagItWorkspace(): JSX.Element {
         JSON.stringify(state.messages)
       )
     } catch {
-      // Ignore storage quota or privacy mode errors.
+
     }
   }, [state.messages])
 
