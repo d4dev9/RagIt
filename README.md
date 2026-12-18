@@ -12,9 +12,6 @@ y sus fragmentos se aíslan por sesión anónima.
 - Credenciales de un proveedor compatible con la API de embeddings y un modelo
   compatible con la API de chat
 
-El repositorio no incluye claves ni fija modelos concretos. Configura tus
-propios proveedores y modelos en el archivo `.env`.
-
 ## Inicio local
 
 1. Crea `.env` a partir de `.env.example` y completa tus variables:
