@@ -15,7 +15,7 @@ export interface ApiCookieStore {
     value: string,
     options: {
       readonly httpOnly: true
-      readonly secure: true
+      readonly secure: boolean
       readonly sameSite: 'strict'
       readonly path: '/'
       readonly maxAge: number
@@ -45,7 +45,7 @@ function setSessionCookie(
 ): void {
   cookieStore.set(SESSION_COOKIE_NAME, sessionId.toString(), {
     httpOnly: true,
-    secure: true,
+    secure: process.env.NODE_ENV === 'production',
     sameSite: 'strict',
     path: '/',
     maxAge: SESSION_COOKIE_MAX_AGE_SECONDS,

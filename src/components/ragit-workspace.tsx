@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { ChatPanel } from './chat-panel'
 import { DocumentViewer } from './document-viewer'
@@ -19,6 +19,8 @@ import {
 } from './workspace-state'
 
 const GENERIC_ERROR = 'No se pudo completar la solicitud.'
+const THEME_STORAGE_KEY = 'ragit:theme'
+const MESSAGES_STORAGE_KEY = 'ragit:messages'
 
 interface DocumentListResponse {
   readonly documents: readonly WorkspaceDocument[]
@@ -49,6 +51,7 @@ function isDocument(value: unknown): value is WorkspaceDocument {
       value.status === 'ready' ||
       value.status === 'failed') &&
     typeof value.sizeBytes === 'number' &&
+    (value.pageCount === undefined || typeof value.pageCount === 'number') &&
     typeof value.createdAt === 'string' &&
     typeof value.updatedAt === 'string'
   )
@@ -65,6 +68,22 @@ function isCitation(value: unknown): value is WorkspaceCitation {
     typeof value.page === 'number' &&
     Number.isInteger(value.page) &&
     value.page > 0
+  )
+}
+
+function isMessage(value: unknown): value is WorkspaceMessage {
+  if (!isRecord(value) || typeof value.text !== 'string') {
+    return false
+  }
+
+  if (value.role === 'user') {
+    return true
+  }
+
+  return (
+    value.role === 'assistant' &&
+    Array.isArray(value.citations) &&
+    value.citations.every(isCitation)
   )
 }
 
@@ -153,6 +172,7 @@ export function RagItWorkspace(): JSX.Element {
   const [page, setPage] = useState(1)
   const [listError, setListError] = useState('')
   const [sending, setSending] = useState(false)
+  const askAbortRef = useRef<AbortController | null>(null)
 
   const refreshDocuments = useCallback(async (): Promise<void> => {
     try {
@@ -160,6 +180,11 @@ export function RagItWorkspace(): JSX.Element {
       const result = await readDocumentList(response)
 
       dispatch({ type: 'documentsLoaded', documents: result.documents })
+
+      if (result.documents.length === 0) {
+        dispatch({ type: 'messagesCleared' })
+      }
+
       setListError('')
     } catch (error) {
       if (error instanceof TypeError) {
@@ -170,12 +195,57 @@ export function RagItWorkspace(): JSX.Element {
   }, [])
 
   useEffect(() => {
+    try {
+      const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY)
+
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        dispatch({ type: 'themeChanged', theme: savedTheme })
+      }
+
+      const rawMessages = window.sessionStorage.getItem(MESSAGES_STORAGE_KEY)
+
+      if (rawMessages) {
+        const parsed: unknown = JSON.parse(rawMessages)
+
+        if (Array.isArray(parsed) && parsed.every(isMessage)) {
+          dispatch({ type: 'messagesHydrated', messages: parsed })
+        }
+      }
+    } catch {
+      // Ignore storage access or malformed JSON errors.
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      askAbortRef.current?.abort()
+    }
+  }, [])
+
+  useEffect(() => {
     void refreshDocuments()
   }, [refreshDocuments])
 
   useEffect(() => {
     document.documentElement.dataset.theme = state.theme
+
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, state.theme)
+    } catch {
+      // Ignore storage quota or privacy mode errors.
+    }
   }, [state.theme])
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        MESSAGES_STORAGE_KEY,
+        JSON.stringify(state.messages)
+      )
+    } catch {
+      // Ignore storage quota or privacy mode errors.
+    }
+  }, [state.messages])
 
   useEffect(() => {
     if (
@@ -261,12 +331,16 @@ export function RagItWorkspace(): JSX.Element {
     const userMessage: WorkspaceMessage = { role: 'user', text: question }
     dispatch({ type: 'messageAdded', message: userMessage })
     setSending(true)
+    askAbortRef.current?.abort()
+    const controller = new AbortController()
+    askAbortRef.current = controller
 
     try {
       const response = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question }),
+        signal: controller.signal,
       })
       const result = await readAskResponse(response)
       const assistantMessage: WorkspaceMessage = {
@@ -277,6 +351,10 @@ export function RagItWorkspace(): JSX.Element {
 
       dispatch({ type: 'messageAdded', message: assistantMessage })
     } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return
+      }
+
       if (error instanceof TypeError) {
         logClientFailure('NETWORK_ERROR', 'unavailable')
       }
@@ -289,6 +367,9 @@ export function RagItWorkspace(): JSX.Element {
         },
       })
     } finally {
+      if (askAbortRef.current === controller) {
+        askAbortRef.current = null
+      }
       setSending(false)
     }
   }

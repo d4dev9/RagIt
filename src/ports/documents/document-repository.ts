@@ -31,7 +31,8 @@ export interface DocumentRepository {
     sessionId: SessionId,
     documentId: DocumentId,
     status: DocumentStatus,
-    updatedAt: Date
+    updatedAt: Date,
+    pageCount?: number
   ): Promise<boolean>
   countBySession(sessionId: SessionId): Promise<number>
   delete(sessionId: SessionId, documentId: DocumentId): Promise<boolean>

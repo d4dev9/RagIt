@@ -14,7 +14,7 @@ class FakeCookieStore implements ApiCookieStore {
   private readonly values = new Map<string, string>()
   readonly options: Array<{
     readonly httpOnly: true
-    readonly secure: true
+    readonly secure: boolean
     readonly sameSite: 'strict'
     readonly path: '/'
     readonly maxAge: number
@@ -31,7 +31,7 @@ class FakeCookieStore implements ApiCookieStore {
     value: string,
     options: {
       readonly httpOnly: true
-      readonly secure: true
+      readonly secure: boolean
       readonly sameSite: 'strict'
       readonly path: '/'
       readonly maxAge: number
@@ -76,7 +76,7 @@ describe('getOrCreateApiSession (F-01)', () => {
     expect(cookies.get(SESSION_COOKIE_NAME)?.value).toBe(sessionId.toString())
     expect(cookieOptions).toEqual({
       httpOnly: true,
-      secure: true,
+      secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
       path: '/',
       maxAge: SESSION_COOKIE_MAX_AGE_SECONDS,

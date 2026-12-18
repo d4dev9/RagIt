@@ -13,6 +13,22 @@ type PoolGlobal = typeof globalThis & {
   ragitPostgresPool?: Pool
 }
 
+const DEFAULT_POOL_MAX = 5
+
+function readPoolMax(env: Readonly<Record<string, string | undefined>>): number {
+  const raw = env.PG_POOL_MAX
+
+  if (!raw) {
+    return DEFAULT_POOL_MAX
+  }
+
+  const parsed = Number(raw)
+
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= 50
+    ? parsed
+    : DEFAULT_POOL_MAX
+}
+
 export function getPostgresPool(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): Pool {
@@ -23,7 +39,12 @@ export function getPostgresPool(
   }
 
   const poolGlobal = globalThis as PoolGlobal
-  poolGlobal.ragitPostgresPool ??= new Pool({ connectionString, max: 4 })
+  poolGlobal.ragitPostgresPool ??= new Pool({
+    connectionString,
+    max: readPoolMax(env),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+  })
 
   return poolGlobal.ragitPostgresPool
 }

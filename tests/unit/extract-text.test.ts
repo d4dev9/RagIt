@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { extractText } from '../../src/application/extract-text'
+import { extractPdfText, extractText } from '../../src/application/extract-text'
 
 function ascii85Encode(data: Buffer): string {
   let output = ''
@@ -257,5 +258,21 @@ describe('extractText (F-03)', () => {
     ])
 
     expect(extractText(invalidFlate).segments).toEqual([])
+  })
+})
+
+describe('extractPdfText (unpdf + fallback)', () => {
+  it('extrae texto de PDFs reales multipágina mediante unpdf', async () => {
+    const pdf = readFileSync('tests/fixtures/ocr/05_tabla_multipagina.pdf')
+    const result = await extractPdfText(pdf)
+
+    expect(result.pages.length).toBeGreaterThan(1)
+    expect(result.segments.length).toBeGreaterThan(0)
+  })
+
+  it('usa el parser ligero de respaldo para PDFs sintéticos mínimos', async () => {
+    const result = await extractPdfText(buildPdf(['(respaldo) Tj']))
+
+    expect(result.segments).toEqual(['respaldo'])
   })
 })

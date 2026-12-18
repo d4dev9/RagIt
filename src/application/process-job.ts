@@ -33,7 +33,7 @@ import type {
   JobQueue,
 } from '../ports/job-queue'
 import type { PdfFileStore } from '../ports/pdf-file-store'
-import { extractText } from './extract-text'
+import { extractPdfText } from './extract-text'
 import {
   IngestionFailureError,
   IngestDocumentNotFoundError,
@@ -149,7 +149,7 @@ async function processJobContents(
     throw error
   }
 
-  const extracted = extractText(pdfBytes)
+  const extracted = await extractPdfText(pdfBytes)
 
   if (extracted.nulCharactersRemoved > 0) {
     logger.info({
@@ -248,7 +248,8 @@ async function processJobContents(
     sessionId,
     documentId,
     DocumentState.from('processing').transitionTo('ready').status,
-    new Date()
+    new Date(),
+    pages.length
   )
 
   await deps.jobQueue.markReady(job.id, {

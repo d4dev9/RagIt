@@ -192,6 +192,12 @@ export function ChatPanel({
           value={question}
           disabled={!enabled || sending}
           onChange={(event) => setQuestion(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault()
+              event.currentTarget.form?.requestSubmit()
+            }
+          }}
         />
         <div className="row">
           <button

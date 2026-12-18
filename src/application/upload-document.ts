@@ -92,17 +92,22 @@ export async function uploadDocument(
     }
   } catch (error) {
     await deps.pdfFileStore.remove(storagePath)
-    await markFailed(deps.documentRepository, sessionId, documentId)
+    await markFailedWithoutFile(deps.documentRepository, sessionId, record)
     throw error
   }
 }
 
-async function markFailed(
+async function markFailedWithoutFile(
   documentRepository: DocumentRepository,
   sessionId: SessionId,
-  documentId: DocumentId
+  record: DocumentRecord
 ): Promise<void> {
   const failed = DocumentState.pending().transitionTo('failed').status
 
-  await documentRepository.updateStatus(sessionId, documentId, failed, new Date())
+  await documentRepository.save(sessionId, {
+    ...record,
+    status: failed,
+    storagePath: null,
+    updatedAt: new Date(),
+  })
 }

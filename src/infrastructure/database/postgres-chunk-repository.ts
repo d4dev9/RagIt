@@ -70,33 +70,52 @@ export class PostgresChunkRepository implements ChunkRepository {
     try {
       await client.query('BEGIN')
 
-      for (const chunk of chunks) {
-        await client.query(
-          `
-            INSERT INTO chunks (
-              id,
-              document_id,
-              session_id,
-              page,
-              chunk_index,
-              content,
-              embedding,
-              embedding_model
-            )
-            VALUES ($1, $2, $3, $4, $5, $6, $7::vector, $8)
-          `,
-          [
-            chunk.id.toString(),
-            documentId.toString(),
-            sessionId.toString(),
-            chunk.page,
-            chunk.index,
-            chunk.content,
-            toVectorLiteral(chunk.embedding),
-            embeddingModel,
-          ]
-        )
-      }
+      const ids = chunks.map((chunk) => chunk.id.toString())
+      const pages = chunks.map((chunk) => chunk.page)
+      const indexes = chunks.map((chunk) => chunk.index)
+      const contents = chunks.map((chunk) => chunk.content)
+      const vectors = chunks.map((chunk) => toVectorLiteral(chunk.embedding))
+
+      await client.query(
+        `
+          INSERT INTO chunks (
+            id,
+            document_id,
+            session_id,
+            page,
+            chunk_index,
+            content,
+            embedding,
+            embedding_model
+          )
+          SELECT
+            u.id,
+            $1::uuid,
+            $2::uuid,
+            u.page,
+            u.chunk_index,
+            u.content,
+            u.embedding::vector,
+            $3
+          FROM UNNEST(
+            $4::uuid[],
+            $5::integer[],
+            $6::integer[],
+            $7::text[],
+            $8::text[]
+          ) AS u(id, page, chunk_index, content, embedding)
+        `,
+        [
+          documentId.toString(),
+          sessionId.toString(),
+          embeddingModel,
+          ids,
+          pages,
+          indexes,
+          contents,
+          vectors,
+        ]
+      )
 
       await client.query('COMMIT')
     } catch (error) {
@@ -157,37 +176,59 @@ export class PostgresChunkRepository implements ChunkRepository {
       throw new EmbeddingModelMismatchError()
     }
 
-    const result = await this.pool.query<SearchChunkRow>(
-      `
-        SELECT
-          chunks.id,
-          chunks.document_id,
-          documents.display_name,
-          chunks.page,
-          chunks.chunk_index,
-          chunks.content,
-          chunks.embedding,
-          chunks.embedding_model,
-          chunks.created_at,
-          chunks.embedding <=> $2::vector AS distance
-        FROM chunks
-        INNER JOIN documents
-          ON documents.id = chunks.document_id
-          AND documents.session_id = chunks.session_id
-        WHERE chunks.session_id = $1
-          AND documents.storage_path IS NOT NULL
-          AND chunks.embedding_model = $4
-        ORDER BY chunks.embedding <=> $2::vector
-        LIMIT $3
-      `,
-      [sessionId.toString(), toVectorLiteral(embedding), limit, embeddingModel]
-    )
+    const queryVector = toVectorLiteral(embedding)
+    const client = await this.pool.connect()
 
-    return result.rows.map((row) => ({
-      ...toRecord(row),
-      displayName: row.display_name,
-      distance: row.distance ?? 0,
-    }))
+    try {
+      await client.query('BEGIN')
+      await client.query('SAVEPOINT hnsw_scan_option')
+
+      try {
+        await client.query('SET LOCAL hnsw.iterative_scan = relaxed_order')
+        await client.query('RELEASE SAVEPOINT hnsw_scan_option')
+      } catch {
+        await client.query('ROLLBACK TO SAVEPOINT hnsw_scan_option')
+      }
+
+      const result = await client.query<SearchChunkRow>(
+        `
+          SELECT
+            chunks.id,
+            chunks.document_id,
+            documents.display_name,
+            chunks.page,
+            chunks.chunk_index,
+            chunks.content,
+            chunks.embedding,
+            chunks.embedding_model,
+            chunks.created_at,
+            chunks.embedding <=> $2::vector AS distance
+          FROM chunks
+          INNER JOIN documents
+            ON documents.id = chunks.document_id
+            AND documents.session_id = chunks.session_id
+          WHERE chunks.session_id = $1
+            AND documents.storage_path IS NOT NULL
+            AND chunks.embedding_model = $4
+          ORDER BY chunks.embedding <=> $2::vector
+          LIMIT $3
+        `,
+        [sessionId.toString(), queryVector, limit, embeddingModel]
+      )
+
+      await client.query('COMMIT')
+
+      return result.rows.map((row) => ({
+        ...toRecord(row),
+        displayName: row.display_name,
+        distance: row.distance ?? 0,
+      }))
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
   }
 
   async listForReindex(

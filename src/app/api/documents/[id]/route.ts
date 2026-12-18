@@ -1,18 +1,15 @@
 import { InvalidDocumentIdError } from '../../../../domain/documents/document-errors'
-import { DocumentId } from '../../../../domain/documents/document-id'
 import { deleteDocument } from '../../../../application/delete-document'
 import { getPostgresPool } from '../../../../infrastructure/database/postgres-pool'
 import { PostgresChunkRepository } from '../../../../infrastructure/database/postgres-chunk-repository'
 import { PostgresDocumentRepository } from '../../../../infrastructure/database/postgres-document-repository'
 import { PostgresJobQueue } from '../../../../infrastructure/database/postgres-job-queue'
 import { PostgresSessionRepository } from '../../../../infrastructure/database/postgres-session-repository'
-import {
-  createPdfFileStoreFromEnv,
-  PdfNotFoundError,
-} from '../../../../infrastructure/storage/pdf-file-store'
+import { createPdfFileStoreFromEnv } from '../../../../infrastructure/storage/pdf-file-store'
 import { getOrCreateApiSession } from '../../../../lib/api-session'
 import { apiError } from '../../../../lib/api-response'
 import { createRequestId, logger } from '../../../../lib/logger'
+import { serveDocumentPdf } from '../../../../lib/serve-document-pdf'
 
 interface DocumentRouteContext {
   readonly params: Promise<{ readonly id: string }>
@@ -26,44 +23,9 @@ export async function GET(
 
   try {
     const { id } = await context.params
-    const documentId = DocumentId.create(id)
-    const pool = getPostgresPool()
-    const sessionId = await getOrCreateApiSession(
-      new PostgresSessionRepository(pool)
-    )
-    const document = await new PostgresDocumentRepository(pool).findById(
-      sessionId,
-      documentId
-    )
 
-    if (!document) {
-      return apiError('Documento no encontrado', 'DOCUMENT_NOT_FOUND', requestId, 404)
-    }
-
-    if (!document.storagePath) {
-      return apiError('Documento no disponible', 'DOCUMENT_UNAVAILABLE', requestId, 404)
-    }
-
-    const pdf = await createPdfFileStoreFromEnv().read(document.storagePath)
-
-    return new Response(new Uint8Array(pdf), {
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': 'inline',
-        'Cache-Control': 'private, no-store',
-      },
-    })
-  } catch (error) {
-    if (error instanceof InvalidDocumentIdError) {
-      return apiError('Documento no encontrado', 'DOCUMENT_NOT_FOUND', requestId, 404)
-    }
-
-    if (error instanceof PdfNotFoundError) {
-      return apiError('Documento no encontrado', 'DOCUMENT_NOT_FOUND', requestId, 404)
-    }
-
-    logger.error({ event: 'document_file_open_failed', requestId, error })
-
+    return await serveDocumentPdf(id, requestId)
+  } catch {
     return apiError('No se pudo abrir el documento', 'INTERNAL_ERROR', requestId, 500)
   }
 }

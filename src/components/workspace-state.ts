@@ -7,6 +7,7 @@ export interface WorkspaceDocument {
   readonly status: 'pending' | 'processing' | 'ready' | 'failed'
   readonly errorMessage?: string
   readonly sizeBytes: number
+  readonly pageCount?: number
   readonly createdAt: string
   readonly updatedAt: string
 }
@@ -39,6 +40,8 @@ export type WorkspaceAction =
   | { readonly type: 'documentRemoved'; readonly documentId: string }
   | { readonly type: 'documentSelected'; readonly documentId: string }
   | { readonly type: 'messageAdded'; readonly message: WorkspaceMessage }
+  | { readonly type: 'messagesHydrated'; readonly messages: readonly WorkspaceMessage[] }
+  | { readonly type: 'messagesCleared' }
   | { readonly type: 'themeChanged'; readonly theme: WorkspaceTheme }
 
 export const initialWorkspaceState: WorkspaceState = {
@@ -108,6 +111,12 @@ export function workspaceReducer(
         : state
     case 'messageAdded':
       return { ...state, messages: [...state.messages, action.message] }
+    case 'messagesHydrated':
+      return state.messages.length === 0
+        ? { ...state, messages: action.messages }
+        : state
+    case 'messagesCleared':
+      return state.messages.length === 0 ? state : { ...state, messages: [] }
     case 'themeChanged':
       return { ...state, theme: action.theme }
   }

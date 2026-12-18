@@ -1,4 +1,7 @@
 import { inflateSync } from 'node:zlib'
+import { extractText as extractUnpdfText, getDocumentProxy } from 'unpdf'
+import { PageLimitExceededError } from '../domain/documents/document-errors'
+import { MAX_DOCUMENT_PAGES } from '../domain/documents/document-limits'
 
 const MAX_DECODED_STREAM_BYTES = 8 * 1024 * 1024
 
@@ -777,4 +780,66 @@ export function extractText(pdfBytes: Buffer): ExtractedText {
   } catch {
     return { segments: [], pages: [], nulCharactersRemoved: 0 }
   }
+}
+
+function cleanNulCharacters(
+  pages: readonly ExtractedPage[]
+): { readonly pages: readonly ExtractedPage[]; readonly nulCharactersRemoved: number } {
+  let nulCharactersRemoved = 0
+  const cleanedPages = pages.map((page) => ({
+    ...page,
+    segments: page.segments
+      .map((segment) => {
+        const cleaned = segment.split('\u0000').join('').trim()
+        nulCharactersRemoved += segment.length - segment.split('\u0000').join('').length
+
+        return cleaned
+      })
+      .filter((segment) => segment.length > 0),
+  }))
+
+  return { pages: cleanedPages, nulCharactersRemoved }
+}
+
+/**
+ * Extrae texto por página usando PDF.js (`unpdf`) para soportar CMaps,
+ * fuentes CID y flujos comprimidos modernos, con respaldo al parser ligero
+ * para PDFs sintéticos mínimos.
+ */
+export async function extractPdfText(pdfBytes: Buffer): Promise<ExtractedText> {
+  try {
+    const pdf = await getDocumentProxy(new Uint8Array(pdfBytes))
+
+    if (pdf.numPages > MAX_DOCUMENT_PAGES) {
+      throw new PageLimitExceededError()
+    }
+
+    const result = await extractUnpdfText(pdf, {
+      mergePages: false,
+    })
+    const rawPages: ExtractedPage[] = result.text.map((pageText, index) => ({
+      page: index + 1,
+      segments: pageText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0),
+    }))
+    const cleaned = cleanNulCharacters(rawPages)
+    const segments = cleaned.pages.flatMap((page) => page.segments)
+
+    if (segments.length > 0) {
+      return {
+        segments,
+        pages: cleaned.pages,
+        nulCharactersRemoved: cleaned.nulCharactersRemoved,
+      }
+    }
+  } catch (error) {
+    if (error instanceof PageLimitExceededError) {
+      throw error
+    }
+    // Fallback to the lightweight parser for minimal synthetic PDFs or malformed streams.
+  }
+
+  return extractText(pdfBytes)
 }

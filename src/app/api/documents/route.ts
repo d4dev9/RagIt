@@ -22,13 +22,35 @@ import {
   serviceUnavailableResponse,
 } from '../../../lib/api-response'
 import { createRequestId, logger } from '../../../lib/logger'
+import { checkRateLimit, getClientIp } from '../../../lib/rate-limit'
 
 const MAX_MULTIPART_OVERHEAD_BYTES = 64 * 1024
+const UPLOAD_RATE_LIMIT = 20
+const UPLOAD_RATE_WINDOW_MS = 60_000
 
 export const runtime = 'nodejs'
 
 export async function POST(request: Request): Promise<Response> {
   const requestId = createRequestId()
+  const rateLimit = checkRateLimit(
+    `upload:${getClientIp(request)}`,
+    UPLOAD_RATE_LIMIT,
+    UPLOAD_RATE_WINDOW_MS
+  )
+
+  if (!rateLimit.allowed) {
+    return Response.json(
+      {
+        error: 'Demasiadas subidas en poco tiempo. Espera unos segundos.',
+        code: 'RATE_LIMITED',
+        requestId,
+      },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) },
+      }
+    )
+  }
 
   try {
     const pool = getPostgresPool()
@@ -77,7 +99,11 @@ export async function POST(request: Request): Promise<Response> {
       )
     }
 
-    if (file.type !== 'application/pdf') {
+    if (
+      file.type !== '' &&
+      file.type !== 'application/pdf' &&
+      file.type !== 'application/octet-stream'
+    ) {
       return apiError(
         ingestionFailureMessage('NOT_PDF'),
         'NOT_PDF',
@@ -163,6 +189,7 @@ export async function GET(): Promise<Response> {
         available: document.storagePath !== null,
         status: document.status,
         sizeBytes: document.sizeBytes,
+        pageCount: document.pageCount,
         createdAt: document.createdAt.toISOString(),
         updatedAt: document.updatedAt.toISOString(),
         ...(document.status === 'failed'

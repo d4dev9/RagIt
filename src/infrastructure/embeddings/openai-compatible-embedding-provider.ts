@@ -48,6 +48,7 @@ export interface OpenAiCompatibleEmbeddingProviderOptions {
   readonly baseUrl?: string
   readonly modelName?: string
   readonly timeoutMs?: number
+  readonly sendDimensions?: boolean
 }
 
 function required(value: string | undefined, variable: string): string {
@@ -73,6 +74,7 @@ export class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
   private readonly apiKey: string
   private readonly baseUrl: string
   private readonly timeoutMs: number
+  private readonly sendDimensions: boolean
 
   constructor(options: OpenAiCompatibleEmbeddingProviderOptions = {}) {
     this.apiKey = required(options.apiKey, 'EMBEDDING_API_KEY')
@@ -82,6 +84,8 @@ export class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
     )
     this.modelName = required(options.modelName, 'EMBEDDING_MODEL_NAME')
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.sendDimensions =
+      options.sendDimensions ?? process.env.EMBEDDING_SEND_DIMENSIONS !== 'false'
   }
 
   private async requestBatch(texts: readonly string[]): Promise<number[][]> {
@@ -98,7 +102,7 @@ export class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
         body: JSON.stringify({
           model: this.modelName,
           input: texts,
-          dimensions: EMBEDDING_DIMENSIONS,
+          ...(this.sendDimensions ? { dimensions: EMBEDDING_DIMENSIONS } : {}),
         }),
         signal,
       })

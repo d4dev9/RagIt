@@ -217,15 +217,24 @@ export class PostgresDocumentRepository implements DocumentRepository {
     sessionId: SessionId,
     documentId: DocumentId,
     status: DocumentStatus,
-    updatedAt: Date
+    updatedAt: Date,
+    pageCount?: number
   ): Promise<boolean> {
     const result = await this.pool.query(
       `
         UPDATE documents
-        SET status = $1, updated_at = $2
+        SET status = $1,
+            updated_at = $2,
+            page_count = COALESCE($5, page_count)
         WHERE id = $3 AND session_id = $4
       `,
-      [status, updatedAt, documentId.toString(), sessionId.toString()]
+      [
+        status,
+        updatedAt,
+        documentId.toString(),
+        sessionId.toString(),
+        pageCount ?? null,
+      ]
     )
 
     return (result.rowCount ?? 0) > 0

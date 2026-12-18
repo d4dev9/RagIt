@@ -21,6 +21,10 @@ import {
   serviceUnavailableResponse,
 } from '../../../lib/api-response'
 import { createRequestId, logger } from '../../../lib/logger'
+import { checkRateLimit, getClientIp } from '../../../lib/rate-limit'
+
+const ASK_RATE_LIMIT = 30
+const ASK_RATE_WINDOW_MS = 60_000
 
 function isQuestionBody(
   value: unknown
@@ -36,6 +40,25 @@ function isQuestionBody(
 
 export async function POST(request: Request): Promise<Response> {
   const requestId = createRequestId()
+  const rateLimit = checkRateLimit(
+    `ask:${getClientIp(request)}`,
+    ASK_RATE_LIMIT,
+    ASK_RATE_WINDOW_MS
+  )
+
+  if (!rateLimit.allowed) {
+    return Response.json(
+      {
+        error: 'Demasiadas solicitudes. Intenta de nuevo en unos segundos.',
+        code: 'RATE_LIMITED',
+        requestId,
+      },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) },
+      }
+    )
+  }
 
   if (
     request.headers.get('content-type')?.split(';', 1)[0]?.trim() !==

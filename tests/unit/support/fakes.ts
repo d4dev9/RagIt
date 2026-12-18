@@ -91,7 +91,8 @@ export class MemoryDocumentRepository implements DocumentRepository {
     sessionId: SessionId,
     documentId: DocumentId,
     status: DocumentStatus,
-    updatedAt: Date
+    updatedAt: Date,
+    pageCount?: number
   ): Promise<boolean> {
     const key = documentId.toString()
     const entry = this.entries.get(key)
@@ -102,7 +103,12 @@ export class MemoryDocumentRepository implements DocumentRepository {
 
     this.entries.set(key, {
       sessionId: entry.sessionId,
-      record: { ...entry.record, status, updatedAt },
+      record: {
+        ...entry.record,
+        status,
+        updatedAt,
+        ...(pageCount !== undefined ? { pageCount } : {}),
+      },
     })
 
     return true

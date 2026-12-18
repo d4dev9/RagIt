@@ -15,6 +15,9 @@ export function DocumentViewer({
   page,
   onPageChange,
 }: DocumentViewerProps): JSX.Element {
+  const totalPages = document?.pageCount ?? 0
+  const hasNextPage = totalPages <= 0 || page < totalPages
+
   return (
     <section className="panel viewer" aria-label="Visor del documento">
       <div className="viewer-bar">
@@ -29,12 +32,16 @@ export function DocumentViewer({
           >
             <ChevronIcon direction="left" />
           </button>
-          <span>{document ? `Página ${page}` : ''}</span>
+          <span>
+            {document
+              ? `Página ${page}${totalPages > 0 ? ` de ${totalPages}` : ''}`
+              : ''}
+          </span>
           <button
             className="icon-btn"
             type="button"
             aria-label="Página siguiente"
-            disabled={!document}
+            disabled={!document || !hasNextPage}
             onClick={() => onPageChange(page + 1)}
           >
             <ChevronIcon direction="right" />

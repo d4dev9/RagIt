@@ -7,6 +7,8 @@ export interface ServerLogEntry {
   readonly requestId: string
   readonly error?: unknown
   readonly nulCharactersRemoved?: number
+  readonly sessionsRemoved?: number
+  readonly documentsRemoved?: number
 }
 
 interface SerializedError {
@@ -39,6 +41,12 @@ function write(level: ServerLogLevel, entry: ServerLogEntry): void {
     ...(entry.nulCharactersRemoved === undefined
       ? {}
       : { nulCharactersRemoved: entry.nulCharactersRemoved }),
+    ...(entry.sessionsRemoved === undefined
+      ? {}
+      : { sessionsRemoved: entry.sessionsRemoved }),
+    ...(entry.documentsRemoved === undefined
+      ? {}
+      : { documentsRemoved: entry.documentsRemoved }),
     ...(entry.error === undefined ? {} : { error: serializeError(entry.error) }),
   }
 
